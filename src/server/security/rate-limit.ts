@@ -63,6 +63,15 @@ export async function enforceRateLimit(key: string, limit: number, windowSec: nu
 export async function pingRedis(): Promise<"up" | "down" | "disabled"> {
   const r = redis();
   if (!r) return "disabled";
+  if (r.status !== "ready") {
+    await new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, 1500);
+      r.once("ready", () => {
+        clearTimeout(t);
+        resolve();
+      });
+    });
+  }
   try {
     return (await r.ping()) === "PONG" ? "up" : "down";
   } catch {

@@ -19,9 +19,11 @@ export type LoginOutcome =
 export type PendingDevice = { uid: string; dh: string; label: string };
 const PENDING_TTL_SEC = 30 * 60;
 
-function isUniqueViolation(e: unknown) {
-  const err = e as { code?: string; cause?: { code?: string } };
-  return err?.code === "23505" || err?.cause?.code === "23505";
+/** True only for the race where two first-time logins try to bind a device at once. */
+function isDeviceBindRace(e: unknown) {
+  const err = e as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
+  const pgErr = err?.code ? err : err?.cause;
+  return pgErr?.code === "23505" && pgErr?.constraint === "devices_one_active_per_user_uq";
 }
 
 export async function completeGoogleLogin(
@@ -91,7 +93,7 @@ export async function completeGoogleLogin(
     return { outcome: { kind: "ok", role: "STUDENT" } as const, userId: user.id, newlyBound, deviceId };
   }).catch(async (e) => {
     // Two first-time logins racing to bind a device: the partial unique index rejects the loser.
-    if (isUniqueViolation(e)) return { outcome: { kind: "device_mismatch" } as const, userId: undefined };
+    if (isDeviceBindRace(e)) return { outcome: { kind: "device_mismatch" } as const, userId: undefined };
     throw e;
   });
 

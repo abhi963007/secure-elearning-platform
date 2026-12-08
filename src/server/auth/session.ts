@@ -111,7 +111,13 @@ export const getCurrentSession = cache(async (): Promise<CurrentSession | null> 
       .catch(() => undefined);
   }
 
-  const { status: _s, ...user } = row.user;
+  const user: SessionUser = {
+    id: row.user.id,
+    email: row.user.email,
+    name: row.user.name,
+    image: row.user.image,
+    role: row.user.role,
+  };
   return { sessionId: row.sessionId, user, deviceId: row.deviceId };
 });
 

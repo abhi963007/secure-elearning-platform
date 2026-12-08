@@ -6,19 +6,31 @@ const checkbox = z
   .union([z.literal("on"), z.literal("true"), z.literal("false"), z.literal(""), z.boolean()])
   .optional()
   .transform((v) => v === true || v === "on" || v === "true");
-const optionalDate = z
-  .string()
-  .trim()
-  .optional()
-  .transform((v, ctx) => {
-    if (!v) return null;
-    const d = new Date(v);
-    if (Number.isNaN(d.getTime())) {
-      ctx.addIssue({ code: "custom", message: "Enter a valid date" });
-      return z.NEVER;
-    }
-    return d;
-  });
+/**
+ * Parses admin-entered dates as Indian Standard Time.
+ *  - "YYYY-MM-DDTHH:mm" (datetime-local) → that minute in IST
+ *  - "YYYY-MM-DD" (date) → start of that day, or end of that day when `endOfDay` is set
+ */
+const istDate = (endOfDay = false) =>
+  z
+    .string()
+    .trim()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v) return null;
+      let d: Date;
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) d = new Date(`${v}:00+05:30`);
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        d = new Date(`${v}T00:00:00+05:30`);
+        if (endOfDay) d = new Date(d.getTime() + 24 * 60 * 60 * 1000);
+      } else d = new Date(NaN);
+      if (Number.isNaN(d.getTime())) {
+        ctx.addIssue({ code: "custom", message: "Enter a valid date" });
+        return z.NEVER;
+      }
+      return d;
+    });
+const optionalDate = istDate();
 
 export const emailSchema = z.email("Enter a valid email address").max(320).transform((s) => s.trim().toLowerCase());
 
@@ -36,8 +48,8 @@ export const grantAccessSchema = z
     email: emailSchema,
     name: trimmed(120).optional().default(""),
     courseId: uuid,
-    startsAt: optionalDate,
-    expiresAt: optionalDate,
+    startsAt: istDate(),
+    expiresAt: istDate(true),
     note: trimmed(300).optional().default(""),
   })
   .transform((v, ctx) => {
